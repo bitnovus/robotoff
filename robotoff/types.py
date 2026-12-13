@@ -41,6 +41,7 @@ class PredictionType(enum.StrEnum):
     label = "label"
     category = "category"
     image_flag = "image_flag"
+    product_name = "product_name"
     product_weight = "product_weight"
     expiration_date = "expiration_date"
     brand = "brand"
