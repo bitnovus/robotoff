@@ -41,13 +41,50 @@ Pass one compact API response or product object per line. Mirror the
 images/products directory under the OCR root using the original image IDs
 and a .json extension. Missing files produce diagnostics on stderr.
 
-The title must start with a single known brand, followed by Light, Lite,
-Unsweetened, Reduced Fat, Low Fat or Fat Free, then the existing English
-name through the end of a line. Line wraps between words are allowed.
-This deliberately misses some layouts. OCR order and line breaks can also
-mislead the rule. Check the photo and current product revision before using
-any suggestion. A bounding box is included when OCR coordinates are available
-for the same title. No nutritional values are inferred.
+Version 2 groups horizontal word boxes by vertical center, splits distant
+columns and checks size, spacing and overlap across lines. A single aligned
+block must contain the brand and the existing English name. Light, Lite,
+Unsweetened, Reduced Fat, Low Fat or Fat Free may appear before or after
+the name. Without word boxes the original prefix rule still applies.
+Check the source photo and product revision before accepting anything.
 
-Product data and OCR excerpt courtesy of [Open Food Facts contributors](https://world.openfoodfacts.org/data)
+## Evaluate existing OCR
+
+Run from the repository root with a product JSONL file, a directory of
+Vision responses and a new output file. Use product objects directly here,
+without the API response wrapper.
+
+```sh
+uv run --frozen --python 3.11 python -m scripts.ocr.evaluate_fronts \
+  sample.jsonl ocr review.jsonl
+```
+
+The report preserves the transcript, reconstructed lines, evidence boxes
+(top, left, bottom, right in original pixels) and suggested names. Display
+cleanup fixes percent spacing and the contextual typo “fewer calores”.
+Those edits never feed back into the input or nutrition fields.
+Inspect both review_terms and raw_only_terms. The latter retains signals
+from tilted labels and small print. Only suggestions passed the title rule.
+
+### Exploratory sample
+
+In December 2026 we sampled up to 100 results per category from the US
+country filter for cheeses, almond milks, yogurts, cream cheeses, soya milks,
+milks, iced teas, mayonnaises and peanut butters. We deduplicated by code
+and required a brand, English name, selected English front and available
+word annotations. English fields sometimes contain other languages.
+
+Across 722 products, 85 distinct product/qualifier pairs appeared in names.
+Raw text matched 78, layout matched 69 and their union matched 79.
+The union surfaced 49 other pairs absent from the name. Two passed the
+stricter rule and had visible Unsweetened wording on their photos,
+[Trader Joe's](https://images.openfoodfacts.org/images/products/000/000/053/2143/3.400.jpg)
+and [Good & Gather](https://images.openfoodfacts.org/images/products/008/523/936/0064/6.400.jpg).
+American Heritage was tested separately.
+
+These are development-sample counts. We tuned on this sample, catalog names
+are incomplete and only the two suggestions were checked against photos.
+No precision or recall against independent labels has been established.
+
+Product data and OCR excerpts courtesy of [Open Food Facts contributors](https://world.openfoodfacts.org/data)
 under the Open Database License.

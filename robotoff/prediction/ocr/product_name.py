@@ -5,6 +5,7 @@ import re
 from openfoodfacts.ocr import OCRResult
 
 from robotoff.off import generate_image_path
+from robotoff.prediction.ocr.front_layout import QUALIFIERS, lines, title_block
 from robotoff.types import (
     JSONType,
     Prediction,
@@ -14,7 +15,6 @@ from robotoff.types import (
 )
 
 # Keep distinct package wording, even when search treats two terms as synonyms.
-QUALIFIERS = ("Light", "Lite", "Unsweetened", "Reduced Fat", "Low Fat", "Fat Free")
 QUALIFIED = re.compile(
     r"\b(light|lite|unsweetened|sweetened|original|regular|full|reduced|low|free|"
     r"nonfat|skim|whole|zero)\b",
@@ -59,39 +59,45 @@ def predict_product_name(
     name, brand = name.strip(), brand.strip()
     if not name or not brand or "," in brand or QUALIFIED.search(name):
         return []
-    text = ocr.get_text_annotations() or ocr.get_full_text()
-    # Only accept a complete title at the start of the label. A comparison
-    # such as "fewer calories than regular cream cheese" is not a title.
-    prefixes = "|".join(_phrase(term) for term in QUALIFIERS)
-    match = re.match(
-        rf"\s*{_phrase(brand)}\s+(?P<prefix>{prefixes})\s+{_phrase(name)}[ \t]*$",
-        text,
-        flags=re.IGNORECASE | re.MULTILINE,
-    )
-    if not match:
-        return []
-    prefix = " ".join(match["prefix"].split()).title()
+    box = None
+    if len(ocr.text_annotations) > 1:
+        # Never fall back to plain text if the geometry rejects a candidate.
+        result = title_block(lines(ocr), brand, name)
+        if not result:
+            return []
+        prefix, span = result
+        evidence = span.text
+        box = (span.top, span.left, span.bottom, span.right)
+    else:
+        text = ocr.get_text_annotations() or ocr.get_full_text()
+        # Only accept a complete title at the start of the label. A comparison
+        # such as "fewer calories than regular cream cheese" is not a title.
+        prefixes = "|".join(_phrase(term) for term in QUALIFIERS)
+        match = re.match(
+            rf"\s*{_phrase(brand)}\s+(?P<prefix>{prefixes})\s+{_phrase(name)}[ \t]*$",
+            text,
+            flags=re.IGNORECASE | re.MULTILINE,
+        )
+        if not match:
+            return []
+        prefix = " ".join(match["prefix"].split()).title()
+        evidence = match.group().strip()
     data: JSONType = {
         "field": "product_name_en",
         "previous_value": name,
-        "text": match.group().strip(),
+        "text": evidence,
         "product_revision": product.get("rev"),
     }
-    # Bounding boxes use offsets into continuous text, not the newline-based
-    # annotations. Only attach a box when the same title starts both streams.
-    continuous = ocr.get_full_text_contiguous()
-    title = re.match(rf"\s*{_phrase(match.group())}(?=\s|$)", continuous, re.IGNORECASE)
-    if title:
-        box = ocr.get_match_bounding_box(title.start(), title.end(), raises=False)
-        if box is not None:
-            data["bounding_box_absolute"] = box
+    if box is not None:
+        data["bounding_box_absolute"] = box
+        data["raw_text"] = ocr.get_text_annotations()
     return [
         Prediction(
             type=PredictionType.product_name,
             barcode=product["code"],
             source_image=front,
             predictor="front_title",
-            predictor_version="1",
+            predictor_version="2",
             automatic_processing=False,
             value=f"{prefix} {name}",
             data=data,
