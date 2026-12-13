@@ -88,3 +88,42 @@ No precision or recall against independent labels has been established.
 
 Product data and OCR excerpts courtesy of [Open Food Facts contributors](https://world.openfoodfacts.org/data)
 under the Open Database License.
+
+## Review individual attributes (v3)
+
+Run the same command with `--attributes` to review sweetness, fat wording,
+Light/Lite variants and a limited set of English flavors independently.
+The default remains the v2 full-title predictor.
+
+```sh
+uv run --frozen --python 3.11 python -m scripts.ocr.review_product_names \
+  --attributes sample.jsonl ocr > attributes.jsonl
+```
+
+Each line is a manual product_attribute prediction. The value is a normalized
+descriptor. The data object includes the attribute, existing English name,
+brand, product revision, OCR wording and bounding box in original pixels.
+Use the barcode, source_image and product_revision to verify the package
+before considering any change. These records are never imported automatically.
+
+For example, [Trader Joe's Oat Beverage](https://images.openfoodfacts.org/images/products/000/000/075/0547/13.400.jpg)
+at revision 43 produced separate Unsweetened and Vanilla candidates.
+Original word boxes must be close to a brand or product token. The rules
+suppress familiar synonyms, conflicting candidates and some ingredient or
+comparison phrases. They can miss rotated words or distant badges. They can
+also pick up a neighboring item, a filling or a topping. No nutrient amount
+is calculated and the suggestions do not replace the product name.
+
+### Regression results
+
+In a 722-product development sample and a disjoint 452-product sample, we
+reviewed previously flagged product/qualifier pairs against package photos.
+Of the original 47 pending pairs, 33 were judged missing and v3 recovered
+31. It missed Orgain Unsweetened and Vitasoy Low Fat. Of the 30 pairs in
+the second sample, 22 were judged missing and all 22 were recovered.
+Neither set triggered the other previously flagged pairs, including two
+where the photo was inconclusive. Both sets informed tuning.
+
+The 452-product run emitted 60 suggestions for 53 products, including 24
+flavor candidates. Existing labels cover only selected qualifier pairs.
+These counts do not measure overall precision, recall or flavor accuracy.
